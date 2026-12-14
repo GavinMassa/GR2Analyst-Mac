@@ -3,11 +3,14 @@
 # engine plus DXMT (Direct3D 11 -> Metal). Everything is downloaded from its
 # official GitHub release; you supply your own GR2Analyst installer and key.
 #
-# Usage: ./install.sh /path/to/gr2analyst_3_setup.exe [install-dir]
-#   install-dir defaults to ~/Applications/GR2Analyst3
+# Usage: put gr2analyst_3_setup.exe in a folder, clone this repo into that
+# same folder, then run:  zsh GR2Analyst-Mac/install.sh
+#   GR2Analyst is set up in that folder (the one holding this repo).
+#   Optional: install.sh [path/to/setup.exe] [install-dir]
 #   Set GR2_CACHE=/some/dir to keep and reuse the downloads.
 
 set -euo pipefail
+setopt extended_glob
 
 # Pinned downloads: name|url|sha256
 ENGINE="WS12WineCX24.0.7_7.tar.xz|https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineCX24.0.7_7.tar.xz|203f9e9fd6c2cc77e6525d798a434ced326145db34a356355e05659d3445fd1c"
@@ -17,17 +20,29 @@ DXMT="dxmt-v0.81.tar.gz|https://github.com/3Shain/dxmt/releases/download/v0.81/d
 say() { print -P "%F{cyan}==>%f $*"; }
 die() { print -P "%F{red}error:%f $*" >&2; exit 1; }
 
-[[ $# -ge 1 ]] || die "usage: $0 /path/to/gr2analyst_3_setup.exe [install-dir]"
-SETUP="${1:A}"
-DEST="${2:-$HOME/Applications/GR2Analyst3}"
+REPO="${0:A:h}"
+DEST="${2:-${REPO:h}}"
 DEST="${DEST:A}"
 
-[[ "$(uname -s)" == Darwin ]] || die "this script is for macOS"
-[[ -f "$SETUP" ]] || die "installer not found: $SETUP"
-arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is required. Install it with: softwareupdate --install-rosetta"
-if [[ -e "$DEST" && -n "$(ls -A "$DEST" 2>/dev/null)" ]]; then
-  die "$DEST already exists and is not empty; pick another folder or remove it"
+if [[ $# -ge 1 ]]; then
+  SETUP="${1:A}"
+else
+  # Newest GR2Analyst installer in the install folder (or the current folder)
+  SETUP=( "$DEST"/(#i)gr2analyst*.exe(N.om[1]) "$PWD"/(#i)gr2analyst*.exe(N.om[1]) )
+  SETUP="${SETUP[1]:-}"
+  [[ -n "$SETUP" ]] || die "no GR2Analyst installer found in $DEST
+Download gr2analyst_3_setup.exe from https://www.grlevelx.com/gr2analyst_3/ and put it in that folder, then run this again."
 fi
+
+[[ "$(uname -s)" == Darwin ]] || die "this script is for macOS"
+[[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]] || die "this script is for Apple Silicon (M-series) Macs"
+[[ -f "$SETUP" ]] || die "installer not found: $SETUP"
+arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is required. Install it by running: softwareupdate --install-rosetta
+then run this again."
+for d in engine prefix GR2Analyst3.app; do
+  [[ ! -e "$DEST/$d" ]] || die "GR2Analyst is already set up in $DEST (found $d). Delete engine, prefix and GR2Analyst3.app there to reinstall."
+done
+say "Installing into $DEST using ${SETUP:t}"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -119,7 +134,7 @@ cat > "$WORK/launcher.applescript" <<'EOF'
 set appDir to do shell script "dirname " & quoted form of POSIX path of (path to me)
 do shell script "nohup " & quoted form of (appDir & "/run.sh") & " > /dev/null 2>&1 &"
 EOF
-osacompile -o "$DEST/GR2Analyst3.app" "$WORK/launcher.applescript"
+osacompile -o "$DEST/GR2Analyst3.app" "$WORK/launcher.applescript" >/dev/null 2>&1
 
 # Use the program's own icon if python3 is available
 if command -v python3 >/dev/null 2>&1 && python3 -c '' 2>/dev/null; then
