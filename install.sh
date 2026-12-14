@@ -95,6 +95,13 @@ for f in d3d11 dxgi d3d10core winemetal; do
 done
 cp "$DX/x86_64-windows/nvapi64.dll" "$DX/x86_64-windows/nvngx.dll" "$BUNDLE/lib/wine/x86_64-windows/"
 cp "$DX/x86_64-unix/winemetal.so" "$BUNDLE/lib/wine/x86_64-unix/"
+
+# 3b. Patched Direct2D (round line joins) so freehand scribbles don't spike.
+#     Built from Wine 9.0 source + d2d1-fix/d2d1-round-joins.patch.
+say "Installing the scribble fix (patched d2d1.dll)"
+echo "a5a367101e952ec31f1ae890e1743317990d6cc80f7884a006ffab70fc27b102  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null \
+  || die "d2d1-fix/d2d1.dll is missing or damaged. Re-clone the project and try again."
+cp "$REPO/d2d1-fix/d2d1.dll" "$BUNDLE/lib/wine/i386-windows/d2d1.dll"
 xattr -dr com.apple.quarantine "$ENG" 2>/dev/null || true
 
 # 4. Wine prefix and settings

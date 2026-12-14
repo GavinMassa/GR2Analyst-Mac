@@ -1,0 +1,121 @@
+--- a/dlls/d2d1/geometry.c	2026-12-14 13:56:21
++++ b/dlls/d2d1/geometry.c	2026-12-14 13:56:34
+@@ -2379,17 +2379,31 @@
+     return TRUE;
+ }
+ 
++/* GR2Analyst-Mac patch: the original join code drew unbounded miters on
++ * sharp turns and a 25-unit overshoot on collinear points, which shows up as
++ * spikes on hand-drawn polylines. Sharp turns now get a round join (a disc of
++ * radius w/2 at the vertex), gentle turns keep a short miter, and straight
++ * continuations need no join at all. */
++#define D2D_ROUND_JOIN_POINTS 12
+ static BOOL d2d_geometry_outline_add_join(struct d2d_geometry *geometry,
+         const D2D1_POINT_2F *prev, const D2D1_POINT_2F *p0, const D2D1_POINT_2F *next)
+ {
+     static const D2D1_POINT_2F origin = {0.0f, 0.0f};
+     struct d2d_outline_vertex *v;
+     struct d2d_face *f;
+-    size_t base_idx;
+-    float ccw;
++    size_t base_idx, i;
++    float ccw, cos_theta;
+ 
++    ccw = d2d_point_ccw(&origin, prev, next);
++    /* prev and next point away from p0, so cos_theta is -1 for a straight
++     * line and +1 for a full reversal. */
++    cos_theta = d2d_point_dot(prev, next);
++
++    if (cos_theta < -0.999f)
++        return TRUE;
++
+     if (!d2d_array_reserve((void **)&geometry->outline.vertices, &geometry->outline.vertices_size,
+-            geometry->outline.vertex_count + 4, sizeof(*geometry->outline.vertices)))
++            geometry->outline.vertex_count + D2D_ROUND_JOIN_POINTS, sizeof(*geometry->outline.vertices)))
+     {
+         ERR("Failed to grow outline vertices array.\n");
+         return FALSE;
+@@ -2398,43 +2412,55 @@
+     v = &geometry->outline.vertices[base_idx];
+ 
+     if (!d2d_array_reserve((void **)&geometry->outline.faces, &geometry->outline.faces_size,
+-            geometry->outline.face_count + 2, sizeof(*geometry->outline.faces)))
++            geometry->outline.face_count + D2D_ROUND_JOIN_POINTS - 2, sizeof(*geometry->outline.faces)))
+     {
+         ERR("Failed to grow outline faces array.\n");
+         return FALSE;
+     }
+     f = &geometry->outline.faces[geometry->outline.face_count];
+ 
+-    ccw = d2d_point_ccw(&origin, prev, next);
+-    if (ccw == 0.0f)
++    /* Turns gentler than 45 degrees (theta > 135) keep a miter, which is
++     * then at most ~1.08 half-widths long. */
++    if (ccw != 0.0f && cos_theta < -0.7071f)
+     {
+-        d2d_outline_vertex_set(&v[0], p0->x, p0->y, -prev->x, -prev->y, -prev->x, -prev->y);
+-        d2d_outline_vertex_set(&v[1], p0->x, p0->y,  prev->x,  prev->y,  prev->x,  prev->y);
+-        d2d_outline_vertex_set(&v[2], p0->x + 25.0f * -prev->x, p0->y + 25.0f * -prev->y,
+-                 prev->x,  prev->y,  prev->x,  prev->y);
+-        d2d_outline_vertex_set(&v[3], p0->x + 25.0f * -prev->x, p0->y + 25.0f * -prev->y,
+-                -prev->x, -prev->y, -prev->x, -prev->y);
+-    }
+-    else if (ccw < 0.0f)
+-    {
+-        d2d_outline_vertex_set(&v[0], p0->x, p0->y,  next->x,  next->y, -prev->x, -prev->y);
+-        d2d_outline_vertex_set(&v[1], p0->x, p0->y, -next->x, -next->y, -next->x, -next->y);
+-        d2d_outline_vertex_set(&v[2], p0->x, p0->y, -next->x, -next->y,  prev->x,  prev->y);
+-        d2d_outline_vertex_set(&v[3], p0->x, p0->y,  prev->x,  prev->y,  prev->x,  prev->y);
+-    }
+-    else
+-    {
+-        d2d_outline_vertex_set(&v[0], p0->x, p0->y,  prev->x,  prev->y, -next->x, -next->y);
+-        d2d_outline_vertex_set(&v[1], p0->x, p0->y, -prev->x, -prev->y, -prev->x, -prev->y);
+-        d2d_outline_vertex_set(&v[2], p0->x, p0->y, -prev->x, -prev->y,  next->x,  next->y);
+-        d2d_outline_vertex_set(&v[3], p0->x, p0->y,  next->x,  next->y,  next->x,  next->y);
+-    }
+-    geometry->outline.vertex_count += 4;
++        if (ccw < 0.0f)
++        {
++            d2d_outline_vertex_set(&v[0], p0->x, p0->y,  next->x,  next->y, -prev->x, -prev->y);
++            d2d_outline_vertex_set(&v[1], p0->x, p0->y, -next->x, -next->y, -next->x, -next->y);
++            d2d_outline_vertex_set(&v[2], p0->x, p0->y, -next->x, -next->y,  prev->x,  prev->y);
++            d2d_outline_vertex_set(&v[3], p0->x, p0->y,  prev->x,  prev->y,  prev->x,  prev->y);
++        }
++        else
++        {
++            d2d_outline_vertex_set(&v[0], p0->x, p0->y,  prev->x,  prev->y, -next->x, -next->y);
++            d2d_outline_vertex_set(&v[1], p0->x, p0->y, -prev->x, -prev->y, -prev->x, -prev->y);
++            d2d_outline_vertex_set(&v[2], p0->x, p0->y, -prev->x, -prev->y,  next->x,  next->y);
++            d2d_outline_vertex_set(&v[3], p0->x, p0->y,  next->x,  next->y,  next->x,  next->y);
++        }
++        geometry->outline.vertex_count += 4;
+ 
+-    d2d_face_set(&f[0], base_idx + 1, base_idx + 0, base_idx + 2);
+-    d2d_face_set(&f[1], base_idx + 2, base_idx + 0, base_idx + 3);
+-    geometry->outline.face_count += 2;
++        d2d_face_set(&f[0], base_idx + 1, base_idx + 0, base_idx + 2);
++        d2d_face_set(&f[1], base_idx + 2, base_idx + 0, base_idx + 3);
++        geometry->outline.face_count += 2;
++        return TRUE;
++    }
+ 
++    /* Round join: a vertex whose prev and next are the same unit vector d is
++     * offset by half the stroke width along d's perpendicular, so walking d
++     * round the circle gives points on a circle of radius w/2 around p0. The
++     * resulting convex polygon is fanned from its first point. */
++    for (i = 0; i < D2D_ROUND_JOIN_POINTS; ++i)
++    {
++        float a = 2.0f * 3.14159265f * i / D2D_ROUND_JOIN_POINTS;
++        float dx = cosf(a), dy = sinf(a);
++        d2d_outline_vertex_set(&v[i], p0->x, p0->y, dx, dy, dx, dy);
++    }
++    geometry->outline.vertex_count += D2D_ROUND_JOIN_POINTS;
++
++    for (i = 0; i < D2D_ROUND_JOIN_POINTS - 2; ++i)
++        d2d_face_set(&f[i], base_idx, base_idx + i + 1, base_idx + i + 2);
++    geometry->outline.face_count += D2D_ROUND_JOIN_POINTS - 2;
++
+     return TRUE;
+ }
+ 

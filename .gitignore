@@ -13,3 +13,6 @@ wine*/
 downloads/
 *.log
 .DS_Store
+
+# Except the patched Direct2D DLL we build ourselves (see d2d1-fix/)
+!d2d1-fix/d2d1.dll

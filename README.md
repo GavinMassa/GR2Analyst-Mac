@@ -68,10 +68,11 @@ GR2Analyst/
 | [Sikarugir](https://github.com/Sikarugir-App/Engines) CrossOver 24 Wine engine | Runs the Windows app under Rosetta 2. Unlike standard Wine, it has the macOS hooks DXMT needs to draw into a window. |
 | [DXMT](https://github.com/3Shain/dxmt) v0.81 | GR2Analyst requires Direct3D 11. DXMT translates it to Apple's Metal. Wine's built-in Direct3D and DXVK can't run it on a Mac. |
 | Support libraries from [Gcenx's macOS Wine build](https://github.com/Gcenx/macOS_Wine_builds) | Libraries such as GnuTLS, FreeType and GStreamer that the engine expects. |
+| Patched Direct2D (`d2d1-fix/`) | Wine's Direct2D ignores the rounded line style GR2Analyst asks for, so freehand scribbles get long spikes. This repo includes a rebuilt `d2d1.dll` that draws round corners. |
 | Trackpad fix (`UsePreciseScrolling = n`) | Without it, two-finger zoom jumps much too fast. |
 | GR2Analyst auto-connect turned on | Connects to your polling feed at startup. Placefiles only load while connected, so without this they stay greyed out. |
 
-Every download comes from its official GitHub release and is checked against a pinned SHA-256 checksum.
+Every download comes from its official release and is checked against a pinned SHA-256 checksum.
 
 ## Known issues
 
@@ -94,5 +95,7 @@ The script in this repository is MIT-licensed (see `LICENSE`). It downloads, but
 
 - Wine and the CrossOver Wine sources (LGPL), built by [Sikarugir](https://github.com/Sikarugir-App) and [Gcenx](https://github.com/Gcenx)
 - [DXMT](https://github.com/3Shain/dxmt) by Feifan He
+
+The one exception is `d2d1-fix/d2d1.dll`, a modified build of Wine's Direct2D. It's covered by Wine's LGPL 2.1 license; the change and build steps are in `d2d1-fix/`.
 
 GR2Analyst is commercial software from GRLevelX. This project is not affiliated with or endorsed by GRLevelX.
