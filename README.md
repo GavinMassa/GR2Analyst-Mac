@@ -46,6 +46,16 @@ GR2Analyst/
 └── run.sh
 ```
 
+## Updating
+
+When this project gets a fix, you can add it to your install without reinstalling. Quit GR2Analyst, open Terminal and run:
+
+```bash
+cd ~/Desktop/GR2Analyst && git -C GR2Analyst-Mac pull && zsh GR2Analyst-Mac/update.sh
+```
+
+It downloads the latest version of this project and applies any new fixes. Your settings, placefiles and registration stay as they are, and it's safe to run any time.
+
 ## Good to know
 
 - **Keep everything in the folder.** You can drag `GR2Analyst3.app` to the Dock, but don't move it out of the folder.
@@ -59,7 +69,8 @@ GR2Analyst/
 |---|---|
 | `Rosetta 2 is required` | Run `softwareupdate --install-rosetta`, then run step 5 again. |
 | `no GR2Analyst installer found` | Make sure `gr2analyst_3_setup.exe` is in the `GR2Analyst` folder, not inside `GR2Analyst-Mac`. |
-| `GR2Analyst is already set up` | It's already installed. Open `GR2Analyst3.app`. |
+| `GR2Analyst is already set up` | It's already installed. Open `GR2Analyst3.app`, or see [Updating](#updating) to add new fixes. |
+| `GR2Analyst is running` (when updating) | Quit GR2Analyst with File → Exit, then run the update again. |
 
 ## How it works
 

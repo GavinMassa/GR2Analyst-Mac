@@ -40,7 +40,7 @@ fi
 arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is required. Install it by running: softwareupdate --install-rosetta
 then run this again."
 for d in engine prefix GR2Analyst3.app; do
-  [[ ! -e "$DEST/$d" ]] || die "GR2Analyst is already set up in $DEST (found $d). Delete engine, prefix and GR2Analyst3.app there to reinstall."
+  [[ ! -e "$DEST/$d" ]] || die "GR2Analyst is already set up in $DEST (found $d). To update it, run: zsh ${REPO:t}/update.sh"
 done
 say "Installing into $DEST using ${SETUP:t}"
 
