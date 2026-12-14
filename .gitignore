@@ -1,0 +1,15 @@
+# Never commit GR2Analyst itself, Wine prefixes, engines or downloads
+*.exe
+*.msi
+*.tar.xz
+*.tar.gz
+*.dll
+*.dylib
+*.app/
+engine/
+prefix/
+prefix-*/
+wine*/
+downloads/
+*.log
+.DS_Store
