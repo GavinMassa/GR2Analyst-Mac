@@ -144,7 +144,7 @@ do shell script "nohup " & quoted form of (appDir & "/run.sh") & " > /dev/null 2
 EOF
 osacompile -o "$DEST/GR2Analyst3.app" "$WORK/launcher.applescript" >/dev/null 2>&1
 
-zsh "$REPO/launcher/set_icon.sh" "$APPDIR/gr2analyst.exe" "$DEST/GR2Analyst3.app" || true
+zsh "$REPO/launcher/set_icon.sh" "$DEST/GR2Analyst3.app" >/dev/null || true
 xattr -cr "$DEST/GR2Analyst3.app"
 codesign --force -s - "$DEST/GR2Analyst3.app" 2>/dev/null || true
 

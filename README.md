@@ -136,4 +136,6 @@ The scripts in this repository are MIT-licensed (see `LICENSE`). It downloads, b
 
 The one exception is `d2d1-fix/d2d1.dll`, a modified build of Wine's Direct2D. It's covered by Wine's LGPL 2.1 license; the change and build steps are in `d2d1-fix/`.
 
+The app icon is a photo of the KMUX radar (Monterey/San Francisco) by Gavin Massa, under the same MIT license.
+
 GR2Analyst is commercial software from GRLevelX. This project is not affiliated with or endorsed by GRLevelX.

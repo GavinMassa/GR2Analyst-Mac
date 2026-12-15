@@ -78,11 +78,9 @@ else
   ok "Launcher updated"
 fi
 
-# App icon: GR2Analyst's own icon, centered (older installs showed the
-# default script icon, or the radome off-center).
-APP="$DEST/GR2Analyst3.app"
-EXE="$DEST/prefix/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3/gr2analyst.exe"
-if [[ "$(zsh "$REPO/launcher/set_icon.sh" "$EXE" "$APP" 2>/dev/null)" == changed ]]; then
+# App icon: the KMUX radar photo (older installs showed the default script
+# icon or a low-resolution, off-center one).
+if [[ "$(zsh "$REPO/launcher/set_icon.sh" "$DEST/GR2Analyst3.app" 2>/dev/null)" == changed ]]; then
   ok "App icon updated"
 else
   ok "App icon already up to date"
