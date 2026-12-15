@@ -16,3 +16,6 @@ downloads/
 
 # Except the patched Direct2D DLL we build ourselves (see d2d1-fix/)
 !d2d1-fix/d2d1.dll
+
+# And the display add-on (see display-fix/)
+!display-fix/gr2display.dylib

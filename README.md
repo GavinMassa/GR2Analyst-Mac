@@ -4,7 +4,7 @@ Run [GR2Analyst 3](https://www.grlevelx.com/gr2analyst_3/) on an M-series Mac, n
 
 You need an Apple Silicon Mac, about 2 GB of free space, and your own GR2Analyst installer and registration key from [GRLevelX](https://www.grlevelx.com/). This project only does the setup.
 
-> **New in version 2:** one-line install with no git needed, smooth scribbles, a sharper Retina display, update notices, settings backup and a new app icon. See [what's new](CHANGELOG.md).
+> **New in version 3:** smooth panning on Retina screens, even in 4-panel view, and no more tearing. See [what's new](CHANGELOG.md).
 
 ## Install (about 10 minutes)
 
@@ -59,7 +59,7 @@ Run these the same way: quit GR2Analyst, then in Terminal start with `cd ~/Deskt
 
 - **Keep everything in the folder.** You can drag `GR2Analyst3.app` to the Dock, but don't move it out of the folder.
 - **Quit GR2Analyst normally** (File → Exit, or close the window) so your settings save.
-- **Tested and working:** radar and all four panels, live polling, placefiles, the warnings list, scribbles, trackpad and mouse zoom.
+- **Tested and working:** radar and all four panels, live polling, placefiles, the warnings list, scribbles, panning, trackpad and mouse zoom.
 - **iCloud Desktop:** if your Desktop syncs to iCloud with "Optimize Mac Storage" on, macOS may offload files from the folder and GR2Analyst will stop starting. You can keep the folder somewhere else, such as your home folder, and use that location in the commands instead of `~/Desktop/GR2Analyst`.
 
 Your folder after installing:
@@ -93,6 +93,7 @@ GR2Analyst/
 | Support libraries from [Gcenx's macOS Wine build](https://github.com/Gcenx/macOS_Wine_builds) | Libraries such as GnuTLS, FreeType and GStreamer that the engine expects. |
 | Patched Direct2D (`d2d1-fix/`) | Wine's Direct2D ignores the rounded line style GR2Analyst asks for, so freehand scribbles get long spikes. This project includes a rebuilt `d2d1.dll` that draws round corners. |
 | Retina mode at 2x scaling | Draws at your screen's full resolution, so map lines and text are sharp instead of stretched. |
+| Display add-on (`display-fix/`) | Puts Wine's windows in the sRGB color space so macOS converts colors on the GPU instead of the processor (without it, panning stutters at Retina size), and keeps vsync on so panning doesn't tear. |
 | Trackpad fix (`UsePreciseScrolling = n`) | Without it, two-finger zoom jumps much too fast. |
 | GR2Analyst auto-connect turned on | Connects to your polling feed at startup. Placefiles only load while connected, so without this they stay greyed out. |
 
@@ -122,6 +123,8 @@ The scripts in this repository are MIT-licensed (see `LICENSE`). They download, 
 - [DXMT](https://github.com/3Shain/dxmt) by Feifan He
 
 The one exception is `d2d1-fix/d2d1.dll`, a modified build of Wine's Direct2D. It's covered by Wine's LGPL 2.1 license; the change and build steps are in `d2d1-fix/`.
+
+The display add-on in `display-fix/` is this project's own code (MIT). Its `apply.sh` adds a load entry to your local copy of Wine's `winemac.so`; that file isn't redistributed.
 
 The app icon is a photo of the KMUX radar (Monterey/San Francisco) by Gavin Massa, under the same MIT license.
 

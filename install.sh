@@ -104,6 +104,10 @@ say "Installing the scribble fix (patched d2d1.dll)"
 echo "a5a367101e952ec31f1ae890e1743317990d6cc80f7884a006ffab70fc27b102  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null \
   || die "d2d1-fix/d2d1.dll is missing or damaged. Download the project again and retry."
 cp "$REPO/d2d1-fix/d2d1.dll" "$BUNDLE/lib/wine/i386-windows/d2d1.dll"
+
+# 3c. Display add-on: smooth panning on Retina screens and no tearing (see display-fix/).
+say "Installing the smooth panning fix"
+zsh "$REPO/display-fix/apply.sh" "$BUNDLE" >/dev/null || die "Could not install the smooth panning fix (display-fix/apply.sh)."
 xattr -dr com.apple.quarantine "$ENG" 2>/dev/null || true
 
 # 4. Wine prefix and settings

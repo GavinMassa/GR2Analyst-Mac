@@ -1,5 +1,18 @@
 # What's new
 
+## Version 3 (December 2026)
+
+- **Smooth panning.** Dragging the map no longer stutters on Retina screens, even in 4-panel view. macOS was color-converting the whole window on the processor every frame; it now happens on the graphics chip.
+- **No more tearing.** Tear lines while panning are gone (vsync is now kept on).
+
+Both come from a small display add-on in `display-fix/`. Retina stays on, so everything stays sharp.
+
+**To get version 3,** quit GR2Analyst and run:
+
+```bash
+cd ~/Desktop/GR2Analyst && zsh GR2Analyst-Mac/update.sh
+```
+
 ## Version 2 (December 2026)
 
 **Easier to install and keep up to date**

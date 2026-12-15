@@ -57,6 +57,10 @@ else
   ok "Scribble fix installed"
 fi
 
+# Smooth panning + no tearing: display add-on loaded by Wine's Mac driver (see display-fix/).
+DF="$(zsh "$REPO/display-fix/apply.sh" "$BUNDLE")" || die "Could not install the smooth panning fix (display-fix/apply.sh)."
+if [[ "$DF" == changed ]]; then ok "Smooth panning fix installed"; else ok "Smooth panning fix already installed"; fi
+
 # Retina mode (sharper display). Only turned on if it was never set, so
 # anyone who switched it off with retina.sh keeps it off.
 if grep -q '"RetinaMode"=' "$DEST/prefix/user.reg" 2>/dev/null; then
