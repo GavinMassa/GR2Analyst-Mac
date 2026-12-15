@@ -78,6 +78,20 @@ else
   ok "Launcher updated"
 fi
 
+# App icon: newer macOS showed the default script icon instead of
+# GR2Analyst's. Remove the override if this app still has it.
+APP="$DEST/GR2Analyst3.app"
+if [[ -d "$APP" ]] && plutil -extract CFBundleIconName raw "$APP/Contents/Info.plist" >/dev/null 2>&1; then
+  plutil -remove CFBundleIconName "$APP/Contents/Info.plist"
+  rm -f "$APP/Contents/Resources/Assets.car"
+  xattr -cr "$APP"
+  codesign --force -s - "$APP" 2>/dev/null || true
+  touch "$APP"
+  ok "App icon fixed"
+else
+  ok "App icon already fixed"
+fi
+
 # Forget the last update check so the launcher looks again next time.
 rm -f "$DEST/prefix/.gr2mac-update-check"
 

@@ -202,6 +202,10 @@ EOF
   if python3 -I "$WORK/exe_icon.py" "$APPDIR/gr2analyst.exe" "$WORK/gr2.ico" 2>/dev/null \
      && sips -s format icns "$WORK/gr2.ico" --out "$WORK/gr2.icns" >/dev/null 2>&1; then
     cp "$WORK/gr2.icns" "$DEST/GR2Analyst3.app/Contents/Resources/applet.icns"
+    # Newer macOS prefers the default script icon in Assets.car; drop it so
+    # applet.icns (GR2Analyst's icon) is used.
+    plutil -remove CFBundleIconName "$DEST/GR2Analyst3.app/Contents/Info.plist" 2>/dev/null || true
+    rm -f "$DEST/GR2Analyst3.app/Contents/Resources/Assets.car"
   fi
 fi
 xattr -cr "$DEST/GR2Analyst3.app"
