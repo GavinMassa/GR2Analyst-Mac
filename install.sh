@@ -3,8 +3,10 @@
 # engine plus DXMT (Direct3D 11 -> Metal). Everything is downloaded from its
 # official GitHub release; you supply your own GR2Analyst installer and key.
 #
-# Usage: put gr2analyst_3_setup.exe in a folder, clone this repo into that
-# same folder, then run:  zsh GR2Analyst-Mac/install.sh
+# Usage: put gr2analyst_3_setup.exe in a folder, then in that folder run
+#   curl -fsSL https://raw.githubusercontent.com/GavinMassa/GR2Analyst-Mac/main/get.sh | zsh
+# which downloads this project there and runs this script. Or clone the repo
+# into the folder yourself and run:  zsh GR2Analyst-Mac/install.sh
 #   GR2Analyst is set up in that folder (the one holding this repo).
 #   Optional: install.sh [path/to/setup.exe] [install-dir]
 #   Set GR2_CACHE=/some/dir to keep and reuse the downloads.
@@ -100,7 +102,7 @@ cp "$DX/x86_64-unix/winemetal.so" "$BUNDLE/lib/wine/x86_64-unix/"
 #     Built from Wine 9.0 source + d2d1-fix/d2d1-round-joins.patch.
 say "Installing the scribble fix (patched d2d1.dll)"
 echo "a5a367101e952ec31f1ae890e1743317990d6cc80f7884a006ffab70fc27b102  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null \
-  || die "d2d1-fix/d2d1.dll is missing or damaged. Re-clone the project and try again."
+  || die "d2d1-fix/d2d1.dll is missing or damaged. Download the project again and retry."
 cp "$REPO/d2d1-fix/d2d1.dll" "$BUNDLE/lib/wine/i386-windows/d2d1.dll"
 xattr -dr com.apple.quarantine "$ENG" 2>/dev/null || true
 
@@ -116,6 +118,12 @@ say "Creating Wine prefix (takes a minute)"
 "$WINE" reg add 'HKCU\Software\Wine\Mac Driver' /v UsePreciseScrolling /d n /f >/dev/null 2>&1
 # GR2Analyst: connect to the polling feed at startup (placefiles only load while connected)
 "$WINE" reg add 'HKCU\Software\GRLevelX\GR2Analyst_3' /v AutoConnect /t REG_BINARY /d 01 /f >/dev/null 2>&1
+# Retina: draw at full resolution with 2x scaling (GR2Analyst is DPI-aware).
+# Switch off with: zsh GR2Analyst-Mac/retina.sh off
+"$WINE" reg add 'HKCU\Software\Wine\Mac Driver' /v RetinaMode /d y /f >/dev/null 2>&1
+for key in 'HKCU\Software\Wine\Fonts' 'HKCU\Control Panel\Desktop' 'HKLM\System\CurrentControlSet\Hardware Profiles\Current\Software\Fonts'; do
+  "$WINE" reg add "$key" /v LogPixels /t REG_DWORD /d 192 /f >/dev/null 2>&1
+done
 
 # 5. GR2Analyst itself
 say "Installing GR2Analyst"
@@ -125,14 +133,7 @@ APPDIR="$WINEPREFIX/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
 [[ -f "$APPDIR/gr2analyst.exe" ]] || die "GR2Analyst install failed"
 
 # 6. Launcher script and double-clickable app
-cat > "$DEST/run.sh" <<'EOF'
-#!/bin/zsh
-# Launch GR2Analyst 3 under the bundled Wine engine with DXMT
-D="$(cd "$(dirname "$0")" && pwd)"
-export WINEPREFIX="$D/prefix" WINEDEBUG="${WINEDEBUG:--all}"
-cd "$WINEPREFIX/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
-exec "$D/engine/wswine.bundle/bin/wine" gr2analyst.exe "$@"
-EOF
+sed "s|@REPO_DIR@|${REPO:t}|" "$REPO/launcher/run.sh" > "$DEST/run.sh"
 chmod +x "$DEST/run.sh"
 
 say "Building GR2Analyst3.app"

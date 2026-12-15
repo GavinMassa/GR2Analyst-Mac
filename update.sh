@@ -11,6 +11,7 @@ say() { print -P "%F{cyan}==>%f $*"; }
 ok()  { print -P "    %F{green}✓%f $*"; }
 die() { print -P "%F{red}error:%f $*" >&2; exit 1; }
 
+TARBALL="${GR2_TARBALL:-https://github.com/GavinMassa/GR2Analyst-Mac/archive/refs/heads/main.tar.gz}"
 REPO="${0:A:h}"
 DEST="${REPO:h}"
 BUNDLE="$DEST/engine/wswine.bundle"
@@ -25,12 +26,17 @@ fi
 # 1. Get the latest version of this project, then run the new copy of this
 #    script so the fixes below are always the latest ones.
 if [[ -z "${GR2_UPDATED:-}" ]]; then
+  say "Downloading the latest version"
   if [[ -d "$REPO/.git" ]]; then
-    say "Downloading the latest version"
     git -C "$REPO" pull --ff-only --quiet || die "couldn't download the update.
-If you changed files in $REPO, undo those changes (or delete that folder and clone it again), then run this again."
+If you changed files in $REPO, undo those changes (or delete that folder and set it up again), then run this again."
   else
-    say "Not a git clone, so using the files as they are"
+    tmp="$(mktemp -d)"
+    curl -fsSL "$TARBALL" | tar -xz -C "$tmp" --strip-components 1 \
+      || { rm -rf "$tmp"; die "download failed. Check your internet connection and try again."; }
+    [[ -f "$tmp/update.sh" ]] || { rm -rf "$tmp"; die "the download looks incomplete. Try again."; }
+    rsync -a --delete "$tmp/" "$REPO/"
+    rm -rf "$tmp"
   fi
   GR2_UPDATED=1 exec zsh "$REPO/update.sh" "$@"
 fi
@@ -46,9 +52,33 @@ if [[ "$(shasum -a 256 "$D2D_DST" 2>/dev/null | cut -d' ' -f1)" == "$D2D_SHA" ]]
   ok "Scribble fix already installed"
 else
   echo "$D2D_SHA  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null 2>&1 \
-    || die "d2d1-fix/d2d1.dll is missing or damaged. Delete $REPO, clone it again, and rerun this."
+    || die "d2d1-fix/d2d1.dll is missing or damaged. Delete $REPO, set it up again, and rerun this."
   cp "$REPO/d2d1-fix/d2d1.dll" "$D2D_DST"
   ok "Scribble fix installed"
 fi
 
-say "Done. Open GR2Analyst3 as usual."
+# Retina mode (sharper display). Only turned on if it was never set, so
+# anyone who switched it off with retina.sh keeps it off.
+if grep -q '"RetinaMode"=' "$DEST/prefix/user.reg" 2>/dev/null; then
+  ok "Retina setting already chosen"
+else
+  zsh "$REPO/retina.sh" on >/dev/null
+  ok "Retina mode turned on (sharper display; undo with: zsh ${REPO:t}/retina.sh off)"
+fi
+
+# Launcher (run.sh): always refreshed from launcher/run.sh, which brings
+# launcher changes such as the update notice.
+sed "s|@REPO_DIR@|${REPO:t}|" "$REPO/launcher/run.sh" > "$DEST/run.sh.new"
+chmod +x "$DEST/run.sh.new"
+if cmp -s "$DEST/run.sh.new" "$DEST/run.sh"; then
+  rm "$DEST/run.sh.new"
+  ok "Launcher already up to date"
+else
+  mv "$DEST/run.sh.new" "$DEST/run.sh"
+  ok "Launcher updated"
+fi
+
+# Forget the last update check so the launcher looks again next time.
+rm -f "$DEST/prefix/.gr2mac-update-check"
+
+say "Done. You're on version $(cat "$REPO/VERSION"). Open GR2Analyst3 as usual."
