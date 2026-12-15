@@ -144,70 +144,7 @@ do shell script "nohup " & quoted form of (appDir & "/run.sh") & " > /dev/null 2
 EOF
 osacompile -o "$DEST/GR2Analyst3.app" "$WORK/launcher.applescript" >/dev/null 2>&1
 
-# Use the program's own icon if python3 is available
-if command -v python3 >/dev/null 2>&1 && python3 -c '' 2>/dev/null; then
-  cat > "$WORK/exe_icon.py" <<'EOF'
-"""Extract the first RT_GROUP_ICON from a PE file as a .ico. Usage: exe_icon.py in.exe out.ico"""
-import struct, sys
-
-data = open(sys.argv[1], 'rb').read()
-pe = struct.unpack_from('<I', data, 0x3c)[0]
-nsec = struct.unpack_from('<H', data, pe + 6)[0]
-optsize = struct.unpack_from('<H', data, pe + 20)[0]
-opt = pe + 24
-magic = struct.unpack_from('<H', data, opt)[0]
-dd = opt + (96 if magic == 0x10b else 112)
-rsrc_rva = struct.unpack_from('<I', data, dd + 2 * 8)[0]
-sections = []
-for i in range(nsec):
-    s = opt + optsize + i * 40
-    vsize, va, rawsize, rawptr = struct.unpack_from('<IIII', data, s + 8)
-    sections.append((va, max(vsize, rawsize), rawptr))
-
-def off(rva):
-    for va, size, raw in sections:
-        if va <= rva < va + size:
-            return rva - va + raw
-    raise ValueError(hex(rva))
-
-base = off(rsrc_rva)
-
-def entries(dir_off):
-    named, ids = struct.unpack_from('<HH', data, dir_off + 12)
-    for i in range(named + ids):
-        yield struct.unpack_from('<II', data, dir_off + 16 + i * 8)
-
-def leaf(target):
-    while target & 0x80000000:
-        target = next(entries(base + (target & 0x7fffffff)))[1]
-    rva, size = struct.unpack_from('<II', data, base + target)
-    return data[off(rva):off(rva) + size]
-
-types = dict(entries(base))
-icons = dict(entries(base + (types[3] & 0x7fffffff)))
-group = leaf(next(entries(base + (types[14] & 0x7fffffff)))[1])
-count = struct.unpack_from('<H', group, 4)[0]
-imgs = []
-for i in range(count):
-    w, h, cc, r, planes, bpp, size, nid = struct.unpack_from('<BBBBHHIH', group, 6 + i * 14)
-    imgs.append(((w, h, cc, r, planes, bpp), leaf(icons[nid])))
-out = struct.pack('<HHH', 0, 1, len(imgs))
-pos = 6 + 16 * len(imgs)
-for hdr, img in imgs:
-    out += struct.pack('<BBBBHHII', *hdr, len(img), pos)
-    pos += len(img)
-out += b''.join(img for _, img in imgs)
-open(sys.argv[2], 'wb').write(out)
-EOF
-  if python3 -I "$WORK/exe_icon.py" "$APPDIR/gr2analyst.exe" "$WORK/gr2.ico" 2>/dev/null \
-     && sips -s format icns "$WORK/gr2.ico" --out "$WORK/gr2.icns" >/dev/null 2>&1; then
-    cp "$WORK/gr2.icns" "$DEST/GR2Analyst3.app/Contents/Resources/applet.icns"
-    # Newer macOS prefers the default script icon in Assets.car; drop it so
-    # applet.icns (GR2Analyst's icon) is used.
-    plutil -remove CFBundleIconName "$DEST/GR2Analyst3.app/Contents/Info.plist" 2>/dev/null || true
-    rm -f "$DEST/GR2Analyst3.app/Contents/Resources/Assets.car"
-  fi
-fi
+zsh "$REPO/launcher/set_icon.sh" "$APPDIR/gr2analyst.exe" "$DEST/GR2Analyst3.app" || true
 xattr -cr "$DEST/GR2Analyst3.app"
 codesign --force -s - "$DEST/GR2Analyst3.app" 2>/dev/null || true
 
