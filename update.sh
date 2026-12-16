@@ -18,6 +18,9 @@ BUNDLE="$DEST/engine/wswine.bundle"
 
 [[ -d "$BUNDLE" && -d "$DEST/prefix" ]] || die "no GR2Analyst install found in $DEST
 This script updates an existing install. To set one up, follow the steps in README.md."
+[[ -f "$DEST/prefix/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3/gr2analyst.exe" ]] || die "the install in $DEST didn't finish: GR2Analyst itself isn't installed.
+To finish it, run the install command again in that folder:
+  cd ${(q)DEST} && curl -fsSL https://raw.githubusercontent.com/GavinMassa/GR2Analyst-Mac/main/get.sh | zsh"
 
 if pgrep -f "$DEST/engine/" >/dev/null 2>&1 || pgrep -f 'gr2analyst\.exe' >/dev/null 2>&1; then
   die "GR2Analyst is running. Quit it (File > Exit), then run this again."
@@ -45,6 +48,22 @@ say "Updating the install in $DEST"
 
 # 2. Fixes. Each one checks whether it's needed, so running twice is harmless.
 
+# Keep Wine's game-controller driver from loading while this runs: in a
+# version 4 install it would open the keyboard, and macOS would ask whether
+# Terminal may receive keystrokes. (The fix below turns it off for good.)
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}winebus.sys=d"
+
+# iCloud Drive: keep Wine's files (over 1 GB, changed constantly) on this Mac
+# instead of uploading them. Only shown when the folder syncs with iCloud.
+if NC="$(zsh "$REPO/launcher/no_cloud_sync.sh" "$DEST/engine" "$DEST/prefix" "$REPO")"; then
+  case "$NC" in
+    changed) ok "Wine's files no longer upload to iCloud Drive (they stay on this Mac)" ;;
+    kept)    ok "Wine's files already kept out of iCloud Drive" ;;
+  esac
+else
+  print -P "    %F{yellow}!%f Wine's files are still syncing with iCloud Drive; run this again when you're online"
+fi
+
 # Scribble fixes: patched Direct2D with round line joins and arcs (see d2d1-fix/).
 D2D_SHA=9aef8946e2591582ab97935b6cb15daf805b3b374a41f22193c70f327b6681cf
 D2D_DST="$BUNDLE/lib/wine/i386-windows/d2d1.dll"
@@ -61,14 +80,17 @@ fi
 DF="$(zsh "$REPO/display-fix/apply.sh" "$BUNDLE")" || die "Could not install the smooth panning fix (display-fix/apply.sh)."
 if [[ "$DF" == changed ]]; then ok "Smooth panning fix installed"; else ok "Smooth panning fix already installed"; fi
 
-# Battery: stop Wine polling for game controllers through SDL (~1.5% CPU
-# all the time; GR2Analyst doesn't use controllers).
-if grep -q '"Enable SDL"=dword:00000000' "$DEST/prefix/system.reg" 2>/dev/null; then
-  ok "Game controller polling already off"
+# Privacy and battery: turn off Wine's game-controller driver (GR2Analyst
+# doesn't use controllers). Through SDL it polls for controllers all the
+# time; without SDL (version 4) it opens every input device, the keyboard
+# included, and macOS asks to let the app "receive keystrokes".
+if grep -q '^"winebus.sys"=""' "$DEST/prefix/user.reg" 2>/dev/null; then
+  ok "Game controller driver already off"
 else
-  WINEPREFIX="$DEST/prefix" WINEDEBUG=-all "$BUNDLE/bin/wine" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v "Enable SDL" /t REG_DWORD /d 0 /f >/dev/null 2>&1
+  WINEPREFIX="$DEST/prefix" WINEDEBUG=-all "$BUNDLE/bin/wine" reg add 'HKCU\Software\Wine\DllOverrides' /v winebus.sys /d '' /f >/dev/null 2>&1
   WINEPREFIX="$DEST/prefix" "$BUNDLE/bin/wineserver" -w
-  ok "Game controller polling turned off (saves battery)"
+  grep -q '^"winebus.sys"=""' "$DEST/prefix/user.reg" || die "Couldn't turn off Wine's game controller driver. Quit GR2Analyst and run this again."
+  ok "Game controller driver turned off (no more \"receive keystrokes\" prompt; saves battery)"
 fi
 
 # Retina mode (sharper display). Only turned on if it was never set, so
@@ -97,6 +119,12 @@ if cmp -s "$DEST/run.sh.new" "$DEST/run.sh"; then
 else
   mv "$DEST/run.sh.new" "$DEST/run.sh"
   ok "Launcher updated"
+fi
+
+# App: rebuilt if it's missing (e.g. after an install that stopped early).
+if [[ ! -d "$DEST/GR2Analyst3.app" ]]; then
+  zsh "$REPO/launcher/make_app.sh" "$DEST/GR2Analyst3.app" || die "couldn't build GR2Analyst3.app"
+  ok "GR2Analyst3.app created"
 fi
 
 # App icon: the KMUX radar photo (older installs showed the default script

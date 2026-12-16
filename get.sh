@@ -23,7 +23,10 @@ setup=( "$HERE"/(#i)gr2analyst*.exe(N.) )
 (( ${#setup} )) || die "no GR2Analyst installer found in $HERE
 Download gr2analyst_3_setup.exe from https://www.grlevelx.com/gr2analyst_3/ into this folder, then run the same command again."
 
-[[ ! -e "$HERE/engine" ]] || die "GR2Analyst is already set up here. To update it, run:  zsh GR2Analyst-Mac/update.sh"
+# A finished install has GR2Analyst in its prefix. Without it, an earlier
+# install didn't finish, and install.sh clears what it left and starts over.
+[[ ! -f "$HERE/prefix/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3/gr2analyst.exe" ]] \
+  || die "GR2Analyst is already set up here. To update it, run:  zsh GR2Analyst-Mac/update.sh"
 
 say "Downloading GR2Analyst-Mac"
 tmp="$(mktemp -d)"

@@ -4,7 +4,7 @@ Run [GR2Analyst 3](https://www.grlevelx.com/gr2analyst_3/) on an M-series Mac, n
 
 You need an Apple Silicon Mac, about 2 GB of free space, and your own GR2Analyst installer and registration key from [GRLevelX](https://www.grlevelx.com/). This project only does the setup.
 
-> **New in version 4:** scribble circles, working image saves (they were black), saved images on your Mac Desktop, and lower battery use. See [what's new](CHANGELOG.md).
+> **New in version 5:** installs that work on a busy Mac, no more "receive keystrokes" prompt, Wine's files kept out of iCloud Drive, and a failed install can just be run again. See [what's new](CHANGELOG.md).
 
 ## Install (about 10 minutes)
 
@@ -61,7 +61,8 @@ Run these the same way: quit GR2Analyst, then in Terminal start with `cd ~/Deskt
 - **Quit GR2Analyst normally** (File → Exit, or close the window) so your settings save.
 - **Where saved files go:** images saved to Desktop land on your Mac Desktop. Sweeps saved with control-S go to `Documents/GR2Analyst_3`. In GR2Analyst's save dialogs, Documents, Downloads and Pictures are your Mac's own folders.
 - **Tested and working:** radar and all four panels, live polling, placefiles, the warnings list, scribble lines, arrows and circles, cross sections, volume mode, loops, saving images, panning, trackpad and mouse zoom.
-- **iCloud Desktop:** if your Desktop syncs to iCloud with "Optimize Mac Storage" on, macOS may offload files from the folder and GR2Analyst will stop starting. You can keep the folder somewhere else, such as your home folder, and use that location in the commands instead of `~/Desktop/GR2Analyst`.
+- **"“applet” would like to receive keystrokes":** click **Deny**. Version 4 caused this prompt through Wine's game-controller driver, which GR2Analyst doesn't use. Typing in GR2Analyst works without the permission. Version 5 turns that driver off, so the prompt doesn't come back; run the [update](#updating) to get it.
+- **iCloud Desktop:** if your Desktop syncs with iCloud Drive, the installer keeps Wine's files (the `engine`, `prefix` and `GR2Analyst-Mac` folders, over 1 GB) out of iCloud. They stay on this Mac, aren't uploaded, and can't be offloaded by "Optimize Mac Storage". Finder may show them as not synced; that's expected. Installs from before version 5 get this when you run the update.
 
 Your folder after installing:
 
@@ -82,6 +83,8 @@ GR2Analyst/
 | `Rosetta 2 is required` | Run `softwareupdate --install-rosetta`, then run step 4 again. |
 | `no GR2Analyst installer found` | Make sure `gr2analyst_3_setup.exe` is in the `GR2Analyst` folder, not in Downloads or inside `GR2Analyst-Mac`. |
 | `GR2Analyst is already set up` | It's already installed. Open `GR2Analyst3.app`, or see [Updating](#updating). |
+| `GR2Analyst install failed` | Run the same command again: it clears what the stopped install left and starts over. If it fails again, [open an issue](https://github.com/GavinMassa/GR2Analyst-Mac/issues) and attach `gr2-setup.log` from the folder. |
+| `the install … didn't finish` (from the update) | The install stopped before GR2Analyst was installed. Run the install command from step 4 again in that folder. |
 | `GR2Analyst is running` | Quit GR2Analyst with File → Exit, then run the command again. |
 | `run this inside your GR2Analyst folder` | Start the command with `cd ~/Desktop/GR2Analyst &&` as shown. |
 
@@ -95,7 +98,10 @@ GR2Analyst/
 | Patched Direct2D (`d2d1-fix/`) | Wine's Direct2D ignores the rounded line style GR2Analyst asks for, so freehand scribbles get long spikes, and it can't draw arcs, so scribble circles don't appear. This project includes a rebuilt `d2d1.dll` that fixes both. |
 | Retina mode at 2x scaling | Draws at your screen's full resolution, so map lines and text are sharp instead of stretched. |
 | Display add-on (`display-fix/`) | Puts Wine's windows in the sRGB color space so macOS converts colors on the GPU instead of the processor (without it, panning stutters at Retina size), keeps vsync on so panning doesn't tear, and fills in saved images, which Wine would otherwise leave black. |
-| Game controller polling off (`winebus` `Enable SDL = 0`) | Wine otherwise checks for joysticks constantly, using CPU and battery for nothing. |
+| Install waits for Wine's desktop | Wine lets a program wait only 10 seconds for its desktop to load the Mac display driver. On a busy Mac that can take longer, so the install starts the desktop first and waits before running the GR2Analyst installer. |
+| Open-file limit raised during the install | Wine's server keeps a file open for every DLL, file and thread, and unlike Wine programs it never raises its own limit. Started from Terminal, whose limit is 256, it ran out during Wine's startup and the install hung. |
+| Kept out of iCloud Drive (`com.apple.fileprovider.ignore#P` on `engine`, `prefix`, `GR2Analyst-Mac`) | Otherwise iCloud uploads over 1 GB of constantly changing Wine files, can offload them, and makes conflict copies of files Wine replaces. |
+| Game controller driver off (`winebus.sys` disabled in `DllOverrides`) | GR2Analyst doesn't use controllers. With the driver on, Wine either polls for them all the time through SDL (about 1.5% CPU) or opens every input device itself, the keyboard included, which makes macOS ask to let the app "receive keystrokes from any application". |
 | Trackpad fix (`UsePreciseScrolling = n`) | Without it, two-finger zoom jumps much too fast. |
 | GR2Analyst auto-connect turned on | Connects to your polling feed at startup. Placefiles only load while connected, so without this they stay greyed out. |
 

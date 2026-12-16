@@ -1,5 +1,13 @@
 # What's new
 
+## Version 5 (December 2026)
+
+- **Installs no longer fail on a busy Mac.** A Windows program in Wine can only open windows once Wine's desktop process has loaded the Mac display driver, and Wine waits only 10 seconds for that. On a busy Mac it can take longer, and the GR2Analyst installer then stopped with "GR2Analyst install failed". The install now starts Wine's desktop first and waits for it ("Waiting for Wine to start") before running the installer.
+- **No more "receive keystrokes" prompt.** Version 4 turned off Wine's SDL controller support to save CPU. Wine then opened every input device itself, the keyboard included, so macOS asked whether "applet" may receive keystrokes from any application. GR2Analyst doesn't use controllers, so Wine's controller driver is now turned off entirely: no prompt, no controller polling, and one less background process. If you saw the prompt, Deny was the right answer; the update applies the fix to existing installs.
+- **Wine's files stay out of iCloud Drive.** If your Desktop syncs with iCloud, it was uploading the whole install (over 1 GB) and could offload it with "Optimize Mac Storage". Those folders now stay on this Mac only; for existing installs, the update does this.
+- **A failed install can be retried.** Running the install command again clears what the stopped install left, including Wine processes still running, and starts over; before, it said "already set up". Stopping an install with Ctrl+C now shuts Wine down too. If the installer still fails, its log is saved in the folder.
+- **The update repairs a missing app.** If `GR2Analyst3.app` is gone, the update rebuilds it. If GR2Analyst itself was never installed, the update says so and tells you how to finish the install.
+
 ## Version 4 (December 2026)
 
 - **Scribble circles work.** Pressing C in scribble mode now draws circles; before, nothing appeared. Wine's Direct2D couldn't draw arcs, and the patched one in `d2d1-fix/` now can.

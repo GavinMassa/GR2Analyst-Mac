@@ -22,6 +22,25 @@ DXMT="dxmt-v0.81.tar.gz|https://github.com/3Shain/dxmt/releases/download/v0.81/d
 say() { print -P "%F{cyan}==>%f $*"; }
 die() { print -P "%F{red}error:%f $*" >&2; exit 1; }
 
+# Wine's server keeps a file open for every file, DLL and thread of each
+# Windows program, but unlike those programs it never raises its own
+# open-file limit. Terminal's default limit is 256, too low: started from
+# this script (step 5), the server then can't load Wine's DLLs and the
+# install hangs. Raise the limit for this script and what it starts.
+NOFILE="$(ulimit -n)"
+if [[ "$NOFILE" == <-> ]] && (( NOFILE < 10240 )); then
+  ulimit -S -n 10240 2>/dev/null || ulimit -S -n "$(ulimit -Hn)" 2>/dev/null || true
+fi
+
+# Stop processes still running from this folder's Wine engine. An install
+# that was interrupted can leave some behind, idle but never exiting.
+stop_leftover_wine() {
+  local lib="$DEST/engine/wswine.bundle/lib/wine/x86_64-unix/ntdll.so" pids
+  [[ -f "$lib" ]] || return 0
+  pids=( $(lsof -t "$lib" 2>/dev/null) ) || true
+  (( ${#pids} )) && kill -9 $pids 2>/dev/null || true
+}
+
 REPO="${0:A:h}"
 DEST="${2:-${REPO:h}}"
 DEST="${DEST:A}"
@@ -41,15 +60,52 @@ fi
 [[ -f "$SETUP" ]] || die "installer not found: $SETUP"
 arch -x86_64 /usr/bin/true 2>/dev/null || die "Rosetta 2 is required. Install it by running: softwareupdate --install-rosetta
 then run this again."
-for d in engine prefix GR2Analyst3.app; do
-  [[ ! -e "$DEST/$d" ]] || die "GR2Analyst is already set up in $DEST (found $d). To update it, run: zsh ${REPO:t}/update.sh"
-done
+APPDIR="$DEST/prefix/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
+[[ ! -f "$APPDIR/gr2analyst.exe" ]] || die "GR2Analyst is already set up in $DEST. To update it, run: zsh ${REPO:t}/update.sh"
+# Parts left by an install that didn't finish. GR2Analyst itself never got
+# installed, so there are no settings to keep: remove them and start over.
+if [[ -e "$DEST/engine" || -e "$DEST/prefix" || -e "$DEST/GR2Analyst3.app" || -e "$DEST/run.sh" ]]; then
+  [[ ! -e "${APPDIR:h}" ]] || die "found a partial GR2Analyst install in $DEST. Move the engine and prefix folders out of it, then run this again."
+  say "Clearing an earlier install that didn't finish"
+  if [[ -x "$DEST/engine/wswine.bundle/bin/wineserver" && -d "$DEST/prefix" ]]; then
+    WINEPREFIX="$DEST/prefix" "$DEST/engine/wswine.bundle/bin/wineserver" -k >/dev/null 2>&1 || true
+  fi
+  stop_leftover_wine
+  for try in 1 2 3 4 5; do
+    rm -rf "${DEST:?}/engine" "${DEST:?}/prefix" "${DEST:?}/GR2Analyst3.app" "${DEST:?}/run.sh" 2>/dev/null || true
+    [[ -e "$DEST/engine" || -e "$DEST/prefix" ]] || break
+    sleep 2   # iCloud can still be adding files to a folder being deleted
+  done
+  [[ ! -e "$DEST/engine" && ! -e "$DEST/prefix" ]] \
+    || die "couldn't remove the engine and prefix folders left in $DEST. Delete them (keep the installer .exe), then run this again."
+fi
 say "Installing into $DEST using ${SETUP:t}"
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+WINE_SESSION=
+cleanup() {
+  rm -rf "$WORK"
+  # Stop the Wine session if the install ends early (see step 5)
+  if [[ -n "$WINE_SESSION" ]]; then
+    "$BUNDLE/bin/wineserver" -k >/dev/null 2>&1 || true
+    stop_leftover_wine
+  fi
+}
+trap cleanup EXIT
+# Ctrl+C or a closed Terminal window: exit through cleanup, which zsh would
+# skip if the signal ended the script
+trap 'exit 130' INT TERM HUP
 CACHE="${GR2_CACHE:-$WORK/downloads}"
 mkdir -p "$CACHE" "$DEST"
+
+# Keep Wine's files out of iCloud Drive: over 1 GB that Wine changes
+# constantly. iCloud would upload all of it and could offload or rename it.
+mkdir -p "$DEST/engine" "$DEST/prefix"
+NOSYNC=( "$DEST/engine" "$DEST/prefix" )
+[[ "${REPO:h}" == "$DEST" ]] && NOSYNC+=( "$REPO" )
+if [[ "$(zsh "$REPO/launcher/no_cloud_sync.sh" "${NOSYNC[@]}" 2>/dev/null)" == changed ]]; then
+  say "This folder syncs with iCloud Drive; Wine's files will stay on this Mac only"
+fi
 
 fetch() {
   local name url sha
@@ -120,8 +176,11 @@ say "Creating Wine prefix (takes a minute)"
 
 # Trackpad: send whole wheel notches so zoom doesn't race
 "$WINE" reg add 'HKCU\Software\Wine\Mac Driver' /v UsePreciseScrolling /d n /f >/dev/null 2>&1
-# Battery: skip SDL game-controller polling (GR2Analyst doesn't use controllers)
-"$WINE" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v "Enable SDL" /t REG_DWORD /d 0 /f >/dev/null 2>&1
+# Privacy and battery: turn off Wine's game-controller driver (GR2Analyst
+# doesn't use controllers). Through SDL it polls for controllers all the
+# time; without SDL it opens every input device, the keyboard included, and
+# macOS then asks to let the app "receive keystrokes from any application".
+"$WINE" reg add 'HKCU\Software\Wine\DllOverrides' /v winebus.sys /d '' /f >/dev/null 2>&1
 # GR2Analyst: connect to the polling feed at startup (placefiles only load while connected)
 "$WINE" reg add 'HKCU\Software\GRLevelX\GR2Analyst_3' /v AutoConnect /t REG_BINARY /d 01 /f >/dev/null 2>&1
 # Retina: draw at full resolution with 2x scaling (GR2Analyst is DPI-aware).
@@ -133,10 +192,65 @@ done
 
 # 5. GR2Analyst itself
 say "Installing GR2Analyst"
-"$WINE" "$SETUP" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART >/dev/null 2>&1 || true
-"$BUNDLE/bin/wineserver" -w
-APPDIR="$WINEPREFIX/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
-[[ -f "$APPDIR/gr2analyst.exe" ]] || die "GR2Analyst install failed"
+# A Windows program can only open windows once Wine's desktop process has
+# loaded the Mac display driver, and Wine stops waiting for that after 10
+# seconds. On a busy Mac loading it can take longer, and the installer then
+# failed with no windows. So: start one Wine session that stays up (-p),
+# start its desktop, wait until the driver is loaded, and only then run the
+# installer. (The server started here gets this script's open-file limit,
+# raised at the top.)
+"$BUNDLE/bin/wineserver" -w   # let the settings commands above finish first
+desktop_state() {
+  "$WINE" reg query 'HKLM\System\CurrentControlSet\Control\Video' /s 2>/dev/null \
+    | grep -o -E 'GraphicsDriver|DriverError' | head -1 || true
+}
+start_wine_session() {
+  "$BUNDLE/bin/wineserver" -p >/dev/null 2>&1 || true
+  WINE_SESSION=1
+  "$WINE" explorer.exe /desktop >/dev/null 2>&1 &!
+  local t0=$SECONDS note=20 state
+  while true; do
+    state="$(desktop_state)"
+    [[ -n "$state" ]] && break
+    if (( SECONDS - t0 >= note )); then
+      if (( note == 20 )); then
+        print -r -- "    Waiting for Wine to start. Your Mac is busy, so this can take a few minutes."
+        note=120
+      else
+        print -r -- "    Still waiting ($(( (SECONDS - t0) / 60 )) min)"
+        (( note += 120 ))
+      fi
+    fi
+    (( SECONDS - t0 < 600 )) || break
+    sleep 2
+  done
+  sleep 3   # the desktop window comes up right after the driver loads
+  [[ "$state" == GraphicsDriver ]]
+}
+stop_wine_session() {
+  "$BUNDLE/bin/wineserver" -k >/dev/null 2>&1 || true   # also saves the registry
+  "$BUNDLE/bin/wineserver" -w >/dev/null 2>&1 || true
+  WINE_SESSION=
+}
+for try in 1 2 3; do
+  if start_wine_session; then
+    "$WINE" "$SETUP" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="C:\\gr2-setup.log" >/dev/null 2>&1 || true
+    why="The installer didn't finish"
+  else
+    why="Wine didn't start"
+  fi
+  stop_wine_session
+  [[ -f "$APPDIR/gr2analyst.exe" ]] && break
+  if (( try < 3 )); then
+    print -r -- "    $why; trying again ($((try + 1)) of 3)"
+  fi
+done
+if [[ ! -f "$APPDIR/gr2analyst.exe" ]]; then
+  msg="GR2Analyst install failed after 3 tries. Run the same command again; if it fails again, please open an issue on GitHub"
+  cp "$WINEPREFIX/drive_c/gr2-setup.log" "$DEST/gr2-setup.log" 2>/dev/null && msg+=" and attach $DEST/gr2-setup.log"
+  die "$msg"
+fi
+rm -f "$WINEPREFIX/drive_c/gr2-setup.log"
 zsh "$REPO/launcher/link_desktop.sh" "$WINEPREFIX" >/dev/null || true
 
 # 6. Launcher script and double-clickable app
@@ -144,16 +258,7 @@ sed "s|@REPO_DIR@|${REPO:t}|" "$REPO/launcher/run.sh" > "$DEST/run.sh"
 chmod +x "$DEST/run.sh"
 
 say "Building GR2Analyst3.app"
-cat > "$WORK/launcher.applescript" <<'EOF'
--- Launches GR2Analyst 3 via run.sh in the same folder as this app
-set appDir to do shell script "dirname " & quoted form of POSIX path of (path to me)
-do shell script "nohup " & quoted form of (appDir & "/run.sh") & " > /dev/null 2>&1 &"
-EOF
-osacompile -o "$DEST/GR2Analyst3.app" "$WORK/launcher.applescript" >/dev/null 2>&1
-
-zsh "$REPO/launcher/set_icon.sh" "$DEST/GR2Analyst3.app" >/dev/null || true
-xattr -cr "$DEST/GR2Analyst3.app"
-codesign --force -s - "$DEST/GR2Analyst3.app" 2>/dev/null || true
+zsh "$REPO/launcher/make_app.sh" "$DEST/GR2Analyst3.app" || die "couldn't build GR2Analyst3.app"
 
 say "Done. Open $DEST/GR2Analyst3.app to start GR2Analyst."
 say "On first launch, enter your own GR2Analyst registration key when asked."
