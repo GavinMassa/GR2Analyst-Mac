@@ -4,7 +4,7 @@ Run [GR2Analyst 3](https://www.grlevelx.com/gr2analyst_3/) on an M-series Mac, n
 
 You need an Apple Silicon Mac, about 2 GB of free space, and your own GR2Analyst installer and registration key from [GRLevelX](https://www.grlevelx.com/). This project only does the setup.
 
-> **New in version 3:** smooth panning on Retina screens, even in 4-panel view, and no more tearing. See [what's new](CHANGELOG.md).
+> **New in version 4:** scribble circles, working image saves (they were black), saved images on your Mac Desktop, and lower battery use. See [what's new](CHANGELOG.md).
 
 ## Install (about 10 minutes)
 
@@ -59,7 +59,8 @@ Run these the same way: quit GR2Analyst, then in Terminal start with `cd ~/Deskt
 
 - **Keep everything in the folder.** You can drag `GR2Analyst3.app` to the Dock, but don't move it out of the folder.
 - **Quit GR2Analyst normally** (File → Exit, or close the window) so your settings save.
-- **Tested and working:** radar and all four panels, live polling, placefiles, the warnings list, scribbles, panning, trackpad and mouse zoom.
+- **Where saved files go:** images saved to Desktop land on your Mac Desktop. Sweeps saved with control-S go to `Documents/GR2Analyst_3`. In GR2Analyst's save dialogs, Documents, Downloads and Pictures are your Mac's own folders.
+- **Tested and working:** radar and all four panels, live polling, placefiles, the warnings list, scribble lines, arrows and circles, cross sections, volume mode, loops, saving images, panning, trackpad and mouse zoom.
 - **iCloud Desktop:** if your Desktop syncs to iCloud with "Optimize Mac Storage" on, macOS may offload files from the folder and GR2Analyst will stop starting. You can keep the folder somewhere else, such as your home folder, and use that location in the commands instead of `~/Desktop/GR2Analyst`.
 
 Your folder after installing:
@@ -91,9 +92,10 @@ GR2Analyst/
 | [Sikarugir](https://github.com/Sikarugir-App/Engines) CrossOver 24 Wine engine | Runs the Windows app under Rosetta 2. Unlike standard Wine, it has the macOS hooks DXMT needs to draw into a window. |
 | [DXMT](https://github.com/3Shain/dxmt) v0.81 | GR2Analyst requires Direct3D 11. DXMT translates it to Apple's Metal. Wine's built-in Direct3D and DXVK can't run it on a Mac. |
 | Support libraries from [Gcenx's macOS Wine build](https://github.com/Gcenx/macOS_Wine_builds) | Libraries such as GnuTLS, FreeType and GStreamer that the engine expects. |
-| Patched Direct2D (`d2d1-fix/`) | Wine's Direct2D ignores the rounded line style GR2Analyst asks for, so freehand scribbles get long spikes. This project includes a rebuilt `d2d1.dll` that draws round corners. |
+| Patched Direct2D (`d2d1-fix/`) | Wine's Direct2D ignores the rounded line style GR2Analyst asks for, so freehand scribbles get long spikes, and it can't draw arcs, so scribble circles don't appear. This project includes a rebuilt `d2d1.dll` that fixes both. |
 | Retina mode at 2x scaling | Draws at your screen's full resolution, so map lines and text are sharp instead of stretched. |
-| Display add-on (`display-fix/`) | Puts Wine's windows in the sRGB color space so macOS converts colors on the GPU instead of the processor (without it, panning stutters at Retina size), and keeps vsync on so panning doesn't tear. |
+| Display add-on (`display-fix/`) | Puts Wine's windows in the sRGB color space so macOS converts colors on the GPU instead of the processor (without it, panning stutters at Retina size), keeps vsync on so panning doesn't tear, and fills in saved images, which Wine would otherwise leave black. |
+| Game controller polling off (`winebus` `Enable SDL = 0`) | Wine otherwise checks for joysticks constantly, using CPU and battery for nothing. |
 | Trackpad fix (`UsePreciseScrolling = n`) | Without it, two-finger zoom jumps much too fast. |
 | GR2Analyst auto-connect turned on | Connects to your polling feed at startup. Placefiles only load while connected, so without this they stay greyed out. |
 
@@ -101,7 +103,7 @@ Every download comes from its official release and is checked against a pinned S
 
 ## Known issues
 
-- **ProbSevere hover popups are cut off on the right.** GR2Analyst seems to give hover popups a fixed width.
+- **ProbSevere hover popups are cut off on the right if Retina is off.** With Retina on (the default) they show in full.
 - **The Dock calls the running program `gr2analyst.exe`.** The Wine engine names it after the Windows program file.
 - Wine prints warnings about Kerberos and NTLM in Terminal. They're harmless.
 

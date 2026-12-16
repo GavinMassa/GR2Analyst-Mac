@@ -1,5 +1,5 @@
---- a/dlls/d2d1/geometry.c	2026-12-14 13:56:21
-+++ b/dlls/d2d1/geometry.c	2026-12-14 13:56:34
+--- a/dlls/d2d1/geometry.c
++++ b/dlls/d2d1/geometry.c
 @@ -2379,17 +2379,31 @@
      return TRUE;
  }
@@ -119,3 +119,110 @@
      return TRUE;
  }
  
+@@ -3316,13 +3342,87 @@
+     }
+ 
+     geometry->u.path.segment_count += bezier_count;
++}
++
++/* Approximate an elliptical arc (SVG endpoint parametrisation, which is what
++ * D2D1_ARC_SEGMENT uses) with up to four cubic Béziers per full turn. */
++static void d2d_geometry_sink_add_arc_beziers(ID2D1GeometrySink *iface,
++        D2D1_POINT_2F p0, const D2D1_ARC_SEGMENT *arc)
++{
++    static const double pi = 3.14159265358979323846;
++    double rx = fabs(arc->size.width), ry = fabs(arc->size.height);
++    double phi = arc->rotationAngle * pi / 180.0, c = cos(phi), s = sin(phi);
++    double dx2, dy2, x1p, y1p, lambda, num, den, coef, cxp, cyp, cx, cy;
++    double theta1, dtheta, delta, t, a1, a2;
++    BOOL large = arc->arcSize == D2D1_ARC_SIZE_LARGE;
++    BOOL sweep = arc->sweepDirection == D2D1_SWEEP_DIRECTION_CLOCKWISE;
++    D2D1_BEZIER_SEGMENT b;
++    unsigned int i, n;
++
++    if (p0.x == arc->point.x && p0.y == arc->point.y)
++        return;
++    if (rx == 0.0 || ry == 0.0)
++    {
++        ID2D1GeometrySink_AddLine(iface, arc->point);
++        return;
++    }
++
++    dx2 = (p0.x - arc->point.x) / 2.0;
++    dy2 = (p0.y - arc->point.y) / 2.0;
++    x1p = c * dx2 + s * dy2;
++    y1p = -s * dx2 + c * dy2;
++    if ((lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)) > 1.0)
++    {
++        rx *= sqrt(lambda);
++        ry *= sqrt(lambda);
++    }
++    num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
++    den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
++    coef = (den > 0.0 && num > 0.0) ? sqrt(num / den) : 0.0;
++    if (large == sweep)
++        coef = -coef;
++    cxp = coef * rx * y1p / ry;
++    cyp = -coef * ry * x1p / rx;
++    cx = c * cxp - s * cyp + (p0.x + arc->point.x) / 2.0;
++    cy = s * cxp + c * cyp + (p0.y + arc->point.y) / 2.0;
++
++    theta1 = atan2((y1p - cyp) / ry, (x1p - cxp) / rx);
++    dtheta = atan2((-y1p - cyp) / ry, (-x1p - cxp) / rx) - theta1;
++    if (!sweep && dtheta > 0.0)
++        dtheta -= 2.0 * pi;
++    else if (sweep && dtheta < 0.0)
++        dtheta += 2.0 * pi;
++
++    n = (unsigned int)ceil(fabs(dtheta) / (pi / 2.0) - 1e-6);
++    if (!n)
++        n = 1;
++    delta = dtheta / n;
++    t = 4.0 / 3.0 * tan(delta / 4.0);
++    for (i = 0; i < n; ++i)
++    {
++        a1 = theta1 + i * delta;
++        a2 = a1 + delta;
++        b.point1.x = cx + rx * cos(a1) * c - ry * sin(a1) * s + t * (-rx * sin(a1) * c - ry * cos(a1) * s);
++        b.point1.y = cy + rx * cos(a1) * s + ry * sin(a1) * c + t * (-rx * sin(a1) * s + ry * cos(a1) * c);
++        b.point2.x = cx + rx * cos(a2) * c - ry * sin(a2) * s - t * (-rx * sin(a2) * c - ry * cos(a2) * s);
++        b.point2.y = cy + rx * cos(a2) * s + ry * sin(a2) * c - t * (-rx * sin(a2) * s + ry * cos(a2) * c);
++        if (i == n - 1)
++            b.point3 = arc->point;
++        else
++        {
++            b.point3.x = cx + rx * cos(a2) * c - ry * sin(a2) * s;
++            b.point3.y = cy + rx * cos(a2) * s + ry * sin(a2) * c;
++        }
++        d2d_geometry_sink_AddBeziers(iface, &b, 1);
++    }
+ }
+ 
+ static void STDMETHODCALLTYPE d2d_geometry_sink_AddArc(ID2D1GeometrySink *iface, const D2D1_ARC_SEGMENT *arc)
+ {
+     struct d2d_geometry *geometry = impl_from_ID2D1GeometrySink(iface);
++    struct d2d_figure *figure;
+ 
+-    FIXME("iface %p, arc %p stub!\n", iface, arc);
++    TRACE("iface %p, arc %p.\n", iface, arc);
+ 
+     if (geometry->u.path.state != D2D_GEOMETRY_STATE_FIGURE)
+     {
+@@ -3330,13 +3430,13 @@
+         return;
+     }
+ 
+-    if (!d2d_figure_add_vertex(&geometry->u.path.figures[geometry->u.path.figure_count - 1], arc->point))
++    figure = &geometry->u.path.figures[geometry->u.path.figure_count - 1];
++    if (!figure->vertex_count)
+     {
+-        ERR("Failed to add vertex.\n");
++        ERR("No current point.\n");
+         return;
+     }
+-
+-    ++geometry->u.path.segment_count;
++    d2d_geometry_sink_add_arc_beziers(iface, figure->vertices[figure->vertex_count - 1], arc);
+ }
+ 
+ static const struct ID2D1GeometrySinkVtbl d2d_geometry_sink_vtbl =

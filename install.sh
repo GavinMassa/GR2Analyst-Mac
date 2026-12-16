@@ -98,10 +98,10 @@ done
 cp "$DX/x86_64-windows/nvapi64.dll" "$DX/x86_64-windows/nvngx.dll" "$BUNDLE/lib/wine/x86_64-windows/"
 cp "$DX/x86_64-unix/winemetal.so" "$BUNDLE/lib/wine/x86_64-unix/"
 
-# 3b. Patched Direct2D (round line joins) so freehand scribbles don't spike.
-#     Built from Wine 9.0 source + d2d1-fix/d2d1-round-joins.patch.
+# 3b. Patched Direct2D: round line joins (no scribble spikes) and arcs (scribble circles).
+#     Built from Wine 9.0 source + d2d1-fix/d2d1-scribble.patch.
 say "Installing the scribble fix (patched d2d1.dll)"
-echo "a5a367101e952ec31f1ae890e1743317990d6cc80f7884a006ffab70fc27b102  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null \
+echo "9aef8946e2591582ab97935b6cb15daf805b3b374a41f22193c70f327b6681cf  $REPO/d2d1-fix/d2d1.dll" | shasum -a 256 -c - >/dev/null \
   || die "d2d1-fix/d2d1.dll is missing or damaged. Download the project again and retry."
 cp "$REPO/d2d1-fix/d2d1.dll" "$BUNDLE/lib/wine/i386-windows/d2d1.dll"
 
@@ -120,6 +120,8 @@ say "Creating Wine prefix (takes a minute)"
 
 # Trackpad: send whole wheel notches so zoom doesn't race
 "$WINE" reg add 'HKCU\Software\Wine\Mac Driver' /v UsePreciseScrolling /d n /f >/dev/null 2>&1
+# Battery: skip SDL game-controller polling (GR2Analyst doesn't use controllers)
+"$WINE" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v "Enable SDL" /t REG_DWORD /d 0 /f >/dev/null 2>&1
 # GR2Analyst: connect to the polling feed at startup (placefiles only load while connected)
 "$WINE" reg add 'HKCU\Software\GRLevelX\GR2Analyst_3' /v AutoConnect /t REG_BINARY /d 01 /f >/dev/null 2>&1
 # Retina: draw at full resolution with 2x scaling (GR2Analyst is DPI-aware).
@@ -135,6 +137,7 @@ say "Installing GR2Analyst"
 "$BUNDLE/bin/wineserver" -w
 APPDIR="$WINEPREFIX/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
 [[ -f "$APPDIR/gr2analyst.exe" ]] || die "GR2Analyst install failed"
+zsh "$REPO/launcher/link_desktop.sh" "$WINEPREFIX" >/dev/null || true
 
 # 6. Launcher script and double-clickable app
 sed "s|@REPO_DIR@|${REPO:t}|" "$REPO/launcher/run.sh" > "$DEST/run.sh"

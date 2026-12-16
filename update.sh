@@ -45,8 +45,8 @@ say "Updating the install in $DEST"
 
 # 2. Fixes. Each one checks whether it's needed, so running twice is harmless.
 
-# Scribble fix: patched Direct2D with round line joins (see d2d1-fix/).
-D2D_SHA=a5a367101e952ec31f1ae890e1743317990d6cc80f7884a006ffab70fc27b102
+# Scribble fixes: patched Direct2D with round line joins and arcs (see d2d1-fix/).
+D2D_SHA=9aef8946e2591582ab97935b6cb15daf805b3b374a41f22193c70f327b6681cf
 D2D_DST="$BUNDLE/lib/wine/i386-windows/d2d1.dll"
 if [[ "$(shasum -a 256 "$D2D_DST" 2>/dev/null | cut -d' ' -f1)" == "$D2D_SHA" ]]; then
   ok "Scribble fix already installed"
@@ -61,6 +61,16 @@ fi
 DF="$(zsh "$REPO/display-fix/apply.sh" "$BUNDLE")" || die "Could not install the smooth panning fix (display-fix/apply.sh)."
 if [[ "$DF" == changed ]]; then ok "Smooth panning fix installed"; else ok "Smooth panning fix already installed"; fi
 
+# Battery: stop Wine polling for game controllers through SDL (~1.5% CPU
+# all the time; GR2Analyst doesn't use controllers).
+if grep -q '"Enable SDL"=dword:00000000' "$DEST/prefix/system.reg" 2>/dev/null; then
+  ok "Game controller polling already off"
+else
+  WINEPREFIX="$DEST/prefix" WINEDEBUG=-all "$BUNDLE/bin/wine" reg add 'HKLM\System\CurrentControlSet\Services\winebus' /v "Enable SDL" /t REG_DWORD /d 0 /f >/dev/null 2>&1
+  WINEPREFIX="$DEST/prefix" "$BUNDLE/bin/wineserver" -w
+  ok "Game controller polling turned off (saves battery)"
+fi
+
 # Retina mode (sharper display). Only turned on if it was never set, so
 # anyone who switched it off with retina.sh keeps it off.
 if grep -q '"RetinaMode"=' "$DEST/prefix/user.reg" 2>/dev/null; then
@@ -68,6 +78,13 @@ if grep -q '"RetinaMode"=' "$DEST/prefix/user.reg" 2>/dev/null; then
 else
   zsh "$REPO/retina.sh" on >/dev/null
   ok "Retina mode turned on (sharper display; undo with: zsh ${REPO:t}/retina.sh off)"
+fi
+
+# Saved images: Wine's Desktop folder points at the Mac Desktop.
+if [[ "$(zsh "$REPO/launcher/link_desktop.sh" "$DEST/prefix")" == changed ]]; then
+  ok "Saved images now go to your Mac Desktop"
+else
+  ok "Desktop folder already linked"
 fi
 
 # Launcher (run.sh): always refreshed from launcher/run.sh, which brings

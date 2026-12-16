@@ -23,5 +23,15 @@ update_check() {
 [[ -z "${GR2_NO_UPDATE_CHECK:-}" ]] && update_check >/dev/null 2>&1 &!
 
 export WINEPREFIX="$D/prefix" WINEDEBUG="${WINEDEBUG:--all}"
+
+# If Wine isn't running for this install, stop any of its background
+# processes left over from a session that ended abruptly (they'd keep using
+# CPU with nothing to do).
+if ! pgrep -f "$D/engine/.*wineserver" >/dev/null 2>&1; then
+  for pid in $(pgrep -f '/winetemp-[^/]*/[^/]*\.exe' 2>/dev/null); do
+    cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+    [[ "$cwd" == "$WINEPREFIX"/* ]] && kill -9 "$pid" 2>/dev/null
+  done
+fi
 cd "$WINEPREFIX/drive_c/Program Files (x86)/GRLevelX/GR2Analyst_3"
 exec "$D/engine/wswine.bundle/bin/wine" gr2analyst.exe "$@"

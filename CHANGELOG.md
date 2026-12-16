@@ -1,5 +1,20 @@
 # What's new
 
+## Version 4 (December 2026)
+
+- **Scribble circles work.** Pressing C in scribble mode now draws circles; before, nothing appeared. Wine's Direct2D couldn't draw arcs, and the patched one in `d2d1-fix/` now can.
+- **Saving images works.** Saved radar and window images used to come out completely black. Wine couldn't copy the Metal-drawn radar; the display add-on now fills the copy in from macOS.
+- **Saved images go to your Mac Desktop.** GR2Analyst saves images to its Desktop folder, which used to be a hidden folder inside the install. It now points at your real Desktop.
+- **Uses less battery.** Wine was polling for game controllers all the time (about 1.5% CPU even with GR2Analyst idle); that's now off. GR2Analyst itself averages about 3% CPU when idle.
+- **Cleans up after a crash.** If a session ends abruptly, Wine can leave background processes running that keep using CPU. Opening GR2Analyst now stops any left over from its install.
+- ProbSevere popups are no longer listed as cut off: with Retina on they show in full.
+
+**To get version 4,** quit GR2Analyst and run:
+
+```bash
+cd ~/Desktop/GR2Analyst && zsh GR2Analyst-Mac/update.sh
+```
+
 ## Version 3 (December 2026)
 
 - **Smooth panning.** Dragging the map no longer stutters on Retina screens, even in 4-panel view. macOS was color-converting the whole window on the processor every frame; it now happens on the graphics chip.
